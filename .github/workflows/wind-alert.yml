@@ -5,6 +5,9 @@ on:
     # 每 15 分鐘檢查一次（GitHub 尖峰時段可能會延遲幾分鐘）
     # 如果 repo 設成 private，請改成 "*/30 * * * *" 以免超過每月 2,000 分鐘免費額度
     - cron: "7,22,37,52 * * * *"
+    # 每週一次（週一 11:41 台灣時間）重新啟用這個 workflow，
+    # 避免 repo 連續 60 天沒有 commit 時，GitHub 自動停用排程
+    - cron: "41 3 * * 1"
   workflow_dispatch:
     inputs:
       test:
@@ -38,3 +41,19 @@ jobs:
           RAIN_COOLDOWN_HOURS: ${{ vars.RAIN_COOLDOWN_HOURS }}
           CWA_STATION_NAME: ${{ vars.CWA_STATION_NAME }}
           TEST_NOTIFY: ${{ inputs.test && '1' || '' }}
+
+  keepalive:
+    # 只在每週那次排程執行；呼叫 GitHub API 重新啟用 workflow，重置 60 天的停用倒數
+    if: github.event.schedule == '41 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: 保持排程啟用
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT \
+            "repos/${{ github.repository }}/actions/workflows/wind-alert.yml/enable"
+          echo "已重新啟用 workflow，60 天停用倒數重新計算"
